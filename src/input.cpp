@@ -30,6 +30,9 @@ extern "C" {
 
 // local includes
 #include "config.h"
+#ifdef _WIN32
+  #include "platform/windows/esp32_mouse.h"
+#endif
 #include "globals.h"
 #include "input.h"
 #include "logging.h"
@@ -2426,6 +2429,13 @@ namespace input {
     input->delay_left_button_release = true;
 
     reset_mouse_buttons(input);
+#ifdef _WIN32
+    if (!config::input.esp32_mouse_port.empty() && std::all_of(mouse_press.begin(), mouse_press.end(), [](const auto &owner) {
+          return owner.expired();
+        })) {
+      platf::esp32_mouse::stop();
+    }
+#endif
     reset_keyboard_keys(input);
     input->shortcutFlags = 0;
     input->shift_keys = {};
@@ -2606,6 +2616,11 @@ namespace input {
 
     // Workaround to ensure new frames will be captured when a client connects
     task_pool.pushDelayed([]() {
+#ifdef _WIN32
+      if (!config::input.esp32_mouse_port.empty()) {
+        return;
+      }
+#endif
       if (platf_input) {
         platf::move_mouse(platf_input, 1, 1);
         platf::move_mouse(platf_input, -1, -1);

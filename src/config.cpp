@@ -867,6 +867,7 @@ namespace config {
     true,  // always send scancodes
     true,  // high resolution scrolling
     true,  // native pen/touch support
+    {},  // ESP32 mouse disabled by default.
   };
 
   sunshine_t::updates_t::updates_t():
@@ -1994,6 +1995,9 @@ namespace config {
     bool_f(vars, "virtualhid_randomize_mac", input.virtualhid_randomize_mac);
 
     bool_f(vars, "mouse", input.mouse);
+#ifdef _WIN32
+    string_f(vars, "esp32_mouse_port", input.esp32_mouse_port);
+#endif
     bool_f(vars, "keyboard", input.keyboard);
     bool_f(vars, "controller", input.controller);
 

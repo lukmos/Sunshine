@@ -25,6 +25,9 @@
 #include "src/config.h"
 #include "src/logging.h"
 #include "virtualhid_input.h"
+#ifdef _WIN32
+  #include "windows/esp32_mouse.h"
+#endif
 
 using namespace std::literals;
 
@@ -1168,6 +1171,12 @@ namespace platf::virtualhid {
 
 namespace platf {
 
+#ifdef _WIN32
+  void esp32_mouse::log_error(std::string_view operation, unsigned long error) {
+    BOOST_LOG(warning) << "ESP32 mouse: "sv << operation << " failed ("sv << error << "); standard mouse output remains disabled"sv;
+  }
+#endif
+
 #ifndef _WIN32
   /**
    * @brief Global libvirtualhid devices shared by clients.
@@ -1222,26 +1231,82 @@ namespace platf {
 #endif
 
   void move_mouse(input_t &input, int deltaX, int deltaY) {
+#ifdef _WIN32
+    if (!config::input.esp32_mouse_port.empty()) {
+      esp32_mouse::move_relative(config::input.esp32_mouse_port, deltaX, deltaY);
+      return;
+    }
+#endif
     virtualhid::move_mouse(virtualhid::get_input_context(input), deltaX, deltaY);
   }
 
   void move_mouse(input_t &input, const touch_port_t &touch_port, int deltaX, int deltaY) {
+#ifdef _WIN32
+    if (!config::input.esp32_mouse_port.empty()) {
+      esp32_mouse::move_relative(config::input.esp32_mouse_port, deltaX, deltaY);
+      return;
+    }
+#endif
     virtualhid::move_mouse(virtualhid::get_input_context(input), touch_port, deltaX, deltaY);
   }
 
   void abs_mouse(input_t &input, const touch_port_t &touch_port, float x, float y) {
+#ifdef _WIN32
+    if (!config::input.esp32_mouse_port.empty()) {
+      esp32_mouse::move_absolute(config::input.esp32_mouse_port, x, y);
+      return;
+    }
+#endif
     virtualhid::abs_mouse(virtualhid::get_input_context(input), touch_port, x, y);
   }
 
   void button_mouse(input_t &input, int button, bool release) {
+#ifdef _WIN32
+    if (!config::input.esp32_mouse_port.empty()) {
+      unsigned mask = 0;
+      switch (button) {
+        case BUTTON_LEFT:
+          mask = 1;
+          break;
+        case BUTTON_RIGHT:
+          mask = 2;
+          break;
+        case BUTTON_MIDDLE:
+          mask = 4;
+          break;
+        case BUTTON_X1:
+          mask = 8;
+          break;
+        case BUTTON_X2:
+          mask = 16;
+          break;
+      }
+      if (mask != 0) {
+        esp32_mouse::button(config::input.esp32_mouse_port, mask, release);
+      }
+      return;
+    }
+#endif
     virtualhid::button_mouse(virtualhid::get_input_context(input), button, release);
   }
 
   void scroll(input_t &input, int high_res_distance) {
+#ifdef _WIN32
+    if (!config::input.esp32_mouse_port.empty()) {
+      esp32_mouse::scroll(config::input.esp32_mouse_port, high_res_distance, false);
+      return;
+    }
+#endif
     virtualhid::scroll(virtualhid::get_input_context(input), high_res_distance);
   }
 
   void hscroll(input_t &input, int high_res_distance) {
+#ifdef _WIN32
+    if (!config::input.esp32_mouse_port.empty()) {
+      esp32_mouse::scroll(config::input.esp32_mouse_port, high_res_distance, true);
+      return;
+    }
+#endif
     virtualhid::hscroll(virtualhid::get_input_context(input), high_res_distance);
   }
 
@@ -1254,10 +1319,20 @@ namespace platf {
   }
 
   void touch_update(client_input_t *input, const touch_port_t &touch_port, const touch_input_t &touch) {
+#ifdef _WIN32
+    if (!config::input.esp32_mouse_port.empty()) {
+      return;
+    }
+#endif
     virtualhid::touch_update(virtualhid::get_client_context(input), touch_port, touch);
   }
 
   void pen_update(client_input_t *input, const touch_port_t &touch_port, const pen_input_t &pen) {
+#ifdef _WIN32
+    if (!config::input.esp32_mouse_port.empty()) {
+      return;
+    }
+#endif
     virtualhid::pen_update(virtualhid::get_client_context(input), touch_port, pen);
   }
 

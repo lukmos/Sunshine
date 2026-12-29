@@ -27,6 +27,7 @@
 #include <ViGEm/Client.h>
 
 // local includes
+#include "esp32_mouse.h"
 #include "input.h"
 #include "misc.h"
 #include "src/config.h"
@@ -559,6 +560,9 @@ namespace platf {
   }
 
   input_t input() {
+    if (!config::input.esp32_mouse_port.empty()) {
+      BOOST_LOG(info) << "ESP32 mouse output selected on "sv << config::input.esp32_mouse_port;
+    }
     input_t result {new input_raw_t {}};
 
     if (auto &raw = *result; config::input.controller && !should_use_virtualhid_gamepads(raw) && virtualhid::should_try_vigembus_fallback(config::input.gamepad, false, config::input.gamepad_driver)) {
@@ -1278,6 +1282,9 @@ namespace platf {
   }
 
   void freeInput(input_raw_t *input) {
+    if (!config::input.esp32_mouse_port.empty()) {
+      esp32_mouse::stop();
+    }
     std::default_delete<input_raw_t> {}(input);
   }
 
@@ -1334,7 +1341,7 @@ namespace platf {
       caps |= platform_caps::controller_touch;
     }
 
-    if (config::input.native_pen_touch) {
+    if (config::input.native_pen_touch && config::input.esp32_mouse_port.empty()) {
       const auto runtime = virtualhid::create_runtime();
       if (runtime) {
         const auto &capabilities = runtime->capabilities();

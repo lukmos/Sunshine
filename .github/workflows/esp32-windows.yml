@@ -1,0 +1,72 @@
+---
+name: ESP32 Windows x64 build
+
+on:
+  push:
+    branches:
+      - codex/esp32-windows-build
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-2022
+    timeout-minutes: 100
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          submodules: recursive
+          persist-credentials: false
+
+      - name: Set up MSYS2 UCRT64
+        uses: msys2/setup-msys2@44f5200f40cc9c28b5d3fdc83540783f92d61f5e
+        with:
+          msystem: UCRT64
+          update: true
+          install: >-
+            git
+            mingw-w64-ucrt-x86_64-boost
+            mingw-w64-ucrt-x86_64-cmake
+            mingw-w64-ucrt-x86_64-cppwinrt
+            mingw-w64-ucrt-x86_64-curl-winssl
+            mingw-w64-ucrt-x86_64-gcc
+            mingw-w64-ucrt-x86_64-miniupnpc
+            mingw-w64-ucrt-x86_64-MinHook
+            mingw-w64-ucrt-x86_64-ninja
+            mingw-w64-ucrt-x86_64-nlohmann-json
+            mingw-w64-ucrt-x86_64-onevpl
+            mingw-w64-ucrt-x86_64-openssl
+            mingw-w64-ucrt-x86_64-opus
+            mingw-w64-ucrt-x86_64-qt6-static
+            mingw-w64-ucrt-x86_64-toolchain
+
+      - name: Set up native Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: 'lts/*'
+
+      - name: Record native Node.js path
+        shell: pwsh
+        run: |
+          "NODEJS_BINARY_PATH=$(Split-Path -Parent (Get-Command node).Source)" | Out-File $env:GITHUB_ENV -Append
+
+      - name: Set up .NET for Sunshine's packaging configuration
+        uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73
+        with:
+          dotnet-version: '11.x'
+
+      - name: Compile, test, and package
+        shell: msys2 {0}
+        run: |
+          export PATH="$(cygpath "$NODEJS_BINARY_PATH"):$PATH"
+          bash scripts/build-esp32-windows.sh
+
+      - name: Upload Windows ZIP
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: Sunshine-ESP32-Windows-x64
+          path: cmake-build-esp32-windows/cpack_artifacts/Sunshine-ESP32-Windows-x64.zip
+          if-no-files-found: error

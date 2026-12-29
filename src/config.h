@@ -326,6 +326,7 @@ namespace config {
 
     bool high_resolution_scrolling;  ///< Enable high-resolution mouse-wheel events.
     bool native_pen_touch;  ///< Enable native pen and touch injection.
+    std::string esp32_mouse_port;  ///< Windows COM port for exclusive ESP32 mouse output; empty uses the standard backend.
   };
 
   namespace flag {
