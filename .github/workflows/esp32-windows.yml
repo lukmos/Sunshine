@@ -36,6 +36,7 @@ jobs:
             mingw-w64-ucrt-x86_64-freetype
             mingw-w64-ucrt-x86_64-gcc
             mingw-w64-ucrt-x86_64-harfbuzz
+            mingw-w64-ucrt-x86_64-libatomic
             mingw-w64-ucrt-x86_64-libjpeg-turbo
             mingw-w64-ucrt-x86_64-libtiff
             mingw-w64-ucrt-x86_64-libwebp
@@ -67,6 +68,8 @@ jobs:
 
       - name: Compile, test, and package
         shell: msys2 {0}
+        env:
+          BUILD_JOBS: "4"
         run: |
           export PATH="$(cygpath "$NODEJS_BINARY_PATH"):$PATH"
           bash scripts/build-esp32-windows.sh
