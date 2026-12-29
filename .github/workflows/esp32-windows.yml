@@ -32,8 +32,13 @@ jobs:
             mingw-w64-ucrt-x86_64-cmake
             mingw-w64-ucrt-x86_64-cppwinrt
             mingw-w64-ucrt-x86_64-curl-winssl
+            mingw-w64-ucrt-x86_64-dbus
+            mingw-w64-ucrt-x86_64-freetype
             mingw-w64-ucrt-x86_64-gcc
+            mingw-w64-ucrt-x86_64-harfbuzz
+            mingw-w64-ucrt-x86_64-libjpeg-turbo
             mingw-w64-ucrt-x86_64-libtiff
+            mingw-w64-ucrt-x86_64-libwebp
             mingw-w64-ucrt-x86_64-miniupnpc
             mingw-w64-ucrt-x86_64-MinHook
             mingw-w64-ucrt-x86_64-ninja
@@ -43,6 +48,7 @@ jobs:
             mingw-w64-ucrt-x86_64-opus
             mingw-w64-ucrt-x86_64-qt6-static
             mingw-w64-ucrt-x86_64-toolchain
+            mingw-w64-ucrt-x86_64-vulkan-headers
 
       - name: Set up native Node.js
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
