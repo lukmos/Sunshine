@@ -15,6 +15,34 @@ namespace platf::esp32_mouse {
   void log_error(std::string_view operation, unsigned long error);
 
   /**
+   * @brief Log the opened port through Sunshine's logger.
+   * @param port Actual Windows COM port.
+   */
+  void log_open(std::string_view port);
+
+  /**
+   * @brief Log the first mouse report accepted by Windows for this connection.
+   * @param x Normalized HID X.
+   * @param y Normalized HID Y.
+   */
+  void log_first_report(unsigned x, unsigned y);
+
+  /**
+   * @brief Report the first rejected absolute position in a run of off-screen packets.
+   * @param x Input horizontal position in primary-screen pixels.
+   * @param y Input vertical position in primary-screen pixels.
+   * @param width Primary screen width.
+   * @param height Primary screen height.
+   */
+  void log_outside_primary(double x, double y, int width, int height);
+
+  /**
+   * @brief Open the bridge when Sunshine begins streaming.
+   * @param port Windows COM name or auto selection.
+   */
+  void prepare(std::string_view port);
+
+  /**
    * @brief Submit a movement in Sunshine's virtual desktop coordinate space.
    * @param port Configured Windows COM port.
    * @param x Horizontal position relative to the virtual desktop origin.

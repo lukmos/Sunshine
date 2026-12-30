@@ -2401,7 +2401,7 @@ namespace stream {
         }
 
         if (revert_display_config) {
-          display_device::revert_configuration();
+          display_device::revert_configuration_on_session_end();
         }
 
         platf::streaming_will_stop();

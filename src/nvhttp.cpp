@@ -1613,8 +1613,8 @@ namespace nvhttp {
       proc::proc.terminate();
     }
 
-    // The config needs to be reverted regardless of whether "proc::proc.terminate()" was called or not.
-    display_device::revert_configuration();
+    // Apply the session-end policy even when there was no application to terminate.
+    display_device::revert_configuration_on_session_end();
   }
 
   /**

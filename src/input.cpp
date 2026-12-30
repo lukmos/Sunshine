@@ -2607,6 +2607,11 @@ namespace input {
         }
         if (platf_input) {
           platf::virtualhid::get_input_context(platf_input).start_stream();
+#ifdef _WIN32
+          if (config::input.mouse && !config::input.esp32_mouse_port.empty()) {
+            platf::esp32_mouse::prepare(config::input.esp32_mouse_port);
+          }
+#endif
         }
         if (resumed) {
           rebind_input(input, mail);

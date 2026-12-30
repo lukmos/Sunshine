@@ -47,3 +47,18 @@ TEST(Esp32MouseProtocol, RejectsInvalidOrOffScreenPositions) {
   EXPECT_FALSE(normalize_axis(std::numeric_limits<double>::quiet_NaN(), 2340));
   EXPECT_FALSE(normalize_axis(std::numeric_limits<double>::infinity(), 2340));
 }
+
+/**
+ * @brief Match the CDC device on Windows without accepting other boards or partial IDs.
+ */
+TEST(Esp32MouseProtocol, MatchesBridgeUsbIdentity) {
+  using platf::esp32_mouse::bridge_usb_id;
+
+  EXPECT_TRUE(bridge_usb_id(LR"(USB\VID_303A&PID_4005&MI_00\5&Example)"));
+  EXPECT_TRUE(bridge_usb_id(LR"(usb\vid_303a&pid_4005\example)"));
+  EXPECT_FALSE(bridge_usb_id(LR"(USB\VID_303A&PID_1001&MI_00\example)"));
+  EXPECT_FALSE(bridge_usb_id(LR"(USB\VID_1A86&PID_55D3\example)"));
+  EXPECT_FALSE(bridge_usb_id(LR"(USB\VID_303A&PID_40050\example)"));
+  EXPECT_FALSE(bridge_usb_id(LR"(HID\VID_303A&PID_4005\example)"));
+  EXPECT_FALSE(bridge_usb_id(LR"(USB\VID_303A)"));
+}

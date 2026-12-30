@@ -16,16 +16,25 @@
 2. 기존 보조 앱과 진단 스크립트가 포트를 점유 중이면 종료합니다.
 3. Sunshine을 종료하고, 사용하는 `sunshine.conf`를 백업한 뒤 아래 두 항목을
    설정합니다. 기본 설치 경로는 `%ProgramFiles%\Sunshine\config\sunshine.conf`입니다.
-   `COM5`는 실제 CDC 번호로 바꿉니다. 이 옵션은 설정 파일 전용입니다.
+   `auto`는 USB VID/PID와 펌웨어 제품명이 일치하는 CDC 포트를 찾습니다.
+   보드가 여러 대거나 Windows에서 제품명을 확인하지 못하면 `COM5`처럼 포트를 직접
+   지정할 수 있습니다. 위 두 추가 옵션은 설정 파일 전용입니다.
 
    ```ini
    mouse = enabled
-   esp32_mouse_port = COM5
+   esp32_mouse_port = auto
+   dd_config_keep_on_session_end = enabled
    ```
 
 4. 패치한 Sunshine을 시작하고 Moonlight를 새로 연결합니다. Sunshine 로그에
-   `ESP32 mouse output selected on COM5`가 표시됩니다. 이 줄은 설정 선택 기록이며,
-   COM 연결 및 HID 출력은 Windows 테스트에서 별도로 확인합니다.
+   `ESP32 mouse output selected on auto`가 표시됩니다. 연결이 시작되면
+   `ESP32 mouse: opened COM5`처럼 실제 포트가 표시됩니다. 이 줄은 포트 열기 성공이며,
+   로그 수준이 Debug이면 첫 이동 또는 버튼을 COM에 썼을 때 `first report written`도
+   표시됩니다. USB HID 출력 여부는 Windows Raw Input으로 별도 확인합니다.
+5. `dd_config_keep_on_session_end = enabled`이면 세션 연결 해제, Moonlight의 종료 요청,
+   스트리밍 앱 종료에 따른 자동 디스플레이 복원을 건너뜁니다. 기본값은
+   `disabled`입니다. Sunshine 프로세스 종료 또는 재시작 시의 복구 동작은 유지합니다.
+   디스플레이를 스트리밍 중에도 바꾸지 않으려면 `dd_configuration_option = disabled`를 사용하세요.
 
 `esp32_mouse_port`를 비워 두거나 제거하면 기존 Sunshine 입력 경로를 사용합니다.
 옵션이 설정된 상태에서 COM 포트 열기 또는 전송에 실패하면 Sunshine은 오류를
@@ -33,8 +42,10 @@
 않습니다. 복구하려면 보드 연결을 확인하거나 옵션을 제거하고 Sunshine을 재시작합니다.
 
 현재 펌웨어의 절대 HID 좌표는 Windows 주 모니터에 매핑됩니다. Moonlight로
-**주 모니터를 스트리밍**하고 직접 터치 모드를 사용하세요. 가상 모니터를
-Windows의 주 모니터로 지정한 구성도 같은 방식으로 검증할 수 있습니다. 가상
+**주 모니터를 스트리밍**하고 직접 터치 모드를 사용하세요.
+`outside the primary display`가 로그에 나오면 스트리밍 대상이 주 모니터인지 확인하세요. 가상 모니터를
+스트리밍한다면 Windows에서 그 화면을 주 모니터로 지정하거나 Sunshine에서
+`dd_configuration_option = ensure_primary`를 사용한 뒤 검증하세요. 가상
 데스크톱 내 주 모니터의 원점을 반영하며, 주 모니터 바깥의 절대좌표는 보내지
 않습니다. 터치·펜 Digitizer 기능은 이 모드에서 광고하거나 Windows로 전달하지
 않습니다. Moonlight가 터치를 마우스 좌표와 버튼으로 보내는 설정을 사용하세요.
@@ -75,6 +86,7 @@ ESP32로 이관하는 기능을 제공하지 않습니다.
    | `src/config.h`, `src/config.cpp` | 옵션 기본값은 비어 있고 Windows에서 설정 파일을 읽습니다. |
    | `src/platform/virtualhid_input.cpp` | 절대·상대 이동, 버튼, 휠은 ESP32 출력 이후 기존 백엔드로 진행하지 않습니다. |
    | `src/platform/windows/input.cpp` | 전용 모드에서 Native Pen/Touch를 광고하지 않고 종료 시 포트를 닫습니다. |
+   | `src/stream.cpp`, `src/process.cpp`, `src/nvhttp.cpp` | 정상 종료 시 디스플레이 유지 설정을 따릅니다. |
    | `src/input.cpp` | 연결 종료 시 기존 버튼 해제 후 ESP32 세션을 정리합니다. 다른 연결이 소유한 버튼을 임의로 해제하지 않습니다. |
    | `cmake/compile_definitions/windows.cmake` | Windows 타깃에 ESP32 CDC 구현이 포함됩니다. |
 
@@ -102,5 +114,9 @@ ESP32로 이관하는 기능을 제공하지 않습니다.
   원래 장치나 주입 입력으로 함께 기록되면 실패입니다.
 - 드래그 도중 Moonlight 연결을 끊었을 때 버튼이 풀리는지 확인합니다. COM
   연결이 없을 때는 마우스 이벤트가 기본 경로를 통해 들어오지 않아야 합니다.
+- `dd_config_keep_on_session_end = enabled`로 스트림을 시작하고 종료합니다.
+  종료 전후의 모니터 구성과 해상도가 같은지 확인합니다.
+- Windows 재부팅 후 COM 번호가 바뀌었으면 `esp32_mouse_port = auto` 상태에서
+  `ESP32 mouse: opened COM…`이 새 번호를 표시하는지 확인합니다.
 - `esp32_mouse_port`를 제거한 뒤 재시작해 기존 마우스 경로가 복구되는지도
   확인합니다. 그 후 필요하면 원래의 공식 Sunshine 패키지로 롤백합니다.

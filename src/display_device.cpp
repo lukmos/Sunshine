@@ -1005,6 +1005,14 @@ namespace display_device {
     revert_configuration_unlocked(revert_option_e::try_indefinitely_with_delay);
   }
 
+  void revert_configuration_on_session_end() {
+    if (config::video.dd.config_keep_on_session_end) {
+      BOOST_LOG(debug) << "Keeping the display configuration after session end";
+      return;
+    }
+    revert_configuration();
+  }
+
   bool reset_persistence() {
     std::lock_guard lock {DD_DATA.mutex};
     if (!DD_DATA.sm_instance) {

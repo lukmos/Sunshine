@@ -42,7 +42,7 @@ cmake -S . -B "$build_dir" -G Ninja \
 cmake --build "$build_dir" --parallel "${BUILD_JOBS:-2}"
 (
     cd -- "$build_dir/tests"
-    ./test_sunshine.exe --gtest_filter='Esp32MouseProtocol.*' --gtest_output=xml:esp32-test-results.xml
+    ./test_sunshine.exe --gtest_filter='Esp32MouseProtocol.*:ConfigPersistenceTest.ParsesKeepDisplayConfigurationAfterSessionEnd' --gtest_output=xml:esp32-test-results.xml
     grep -Eq '<testsuites .*tests="[1-9][0-9]*"' esp32-test-results.xml
 )
 

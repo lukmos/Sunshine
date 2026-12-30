@@ -434,7 +434,7 @@ namespace proc {
       system_tray::update_tray_stopped(proc::proc.get_last_run_app_name());
 #endif
 
-      display_device::revert_configuration();
+      display_device::revert_configuration_on_session_end();
     }
 
     _app_id = -1;

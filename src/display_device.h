@@ -122,6 +122,11 @@ namespace display_device {
   void revert_configuration();
 
   /**
+   * @brief Restore the display after normal stream or application shutdown unless preservation is configured.
+   */
+  void revert_configuration_on_session_end();
+
+  /**
    * @brief Reset persisted display state and the captured initial state.
    *
    * This is normally used to get out of the "broken" state where the algorithm wants

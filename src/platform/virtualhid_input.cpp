@@ -1175,6 +1175,20 @@ namespace platf {
   void esp32_mouse::log_error(std::string_view operation, unsigned long error) {
     BOOST_LOG(warning) << "ESP32 mouse: "sv << operation << " failed ("sv << error << "); standard mouse output remains disabled"sv;
   }
+
+  void esp32_mouse::log_open(std::string_view port) {
+    BOOST_LOG(info) << "ESP32 mouse: opened "sv << port;
+  }
+
+  void esp32_mouse::log_first_report(unsigned x, unsigned y) {
+    BOOST_LOG(debug) << "ESP32 mouse: first report written at HID coordinates ("sv << x << ", "sv << y << ')';
+  }
+
+  void esp32_mouse::log_outside_primary(double x, double y, int width, int height) {
+    BOOST_LOG(warning) << "ESP32 mouse: coordinates ("sv << x << ", "sv << y
+                       << ") are outside the primary display ("sv << width << 'x' << height
+                       << "); stream the Windows primary display"sv;
+  }
 #endif
 
 #ifndef _WIN32

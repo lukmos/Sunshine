@@ -16,6 +16,7 @@
 
 // local includes
 #include "esp32_mouse.h"
+#include "esp32_mouse_discovery.h"
 #include "esp32_mouse_protocol.h"
 
 using namespace std::chrono_literals;
@@ -41,6 +42,17 @@ namespace platf::esp32_mouse {
       }
 
       /**
+       * @brief Connect before the first input packet so the port has time to settle.
+       * @param port COM selection.
+       */
+      void prepare(std::string_view port) {
+        std::lock_guard lock {mutex};
+        if (handle == INVALID_HANDLE_VALUE) {
+          open(port);
+        }
+      }
+
+      /**
        * @brief Send an absolute position after converting from virtual desktop coordinates.
        * @param port Configured port.
        * @param x Virtual desktop X.
@@ -51,10 +63,17 @@ namespace platf::esp32_mouse {
         expire_buttons();
         const double next_x = static_cast<double>(x) + GetSystemMetrics(SM_XVIRTUALSCREEN);
         const double next_y = static_cast<double>(y) + GetSystemMetrics(SM_YVIRTUALSCREEN);
-        if (!normalize_axis(next_x, GetSystemMetrics(SM_CXSCREEN)) || !normalize_axis(next_y, GetSystemMetrics(SM_CYSCREEN))) {
+        const int width = GetSystemMetrics(SM_CXSCREEN);
+        const int height = GetSystemMetrics(SM_CYSCREEN);
+        if (!normalize_axis(next_x, width) || !normalize_axis(next_y, height)) {
+          if (!position_warning) {
+            log_outside_primary(next_x, next_y, width, height);
+            position_warning = true;
+          }
           disconnect();
           return;
         }
+        position_warning = false;
         screen_x = next_x;
         screen_y = next_y;
         positioned = true;
@@ -76,14 +95,8 @@ namespace platf::esp32_mouse {
           disconnect();
           return;
         }
-        if (!positioned) {
-          POINT cursor {};
-          if (!GetCursorPos(&cursor) || !normalize_axis(cursor.x, width) || !normalize_axis(cursor.y, height)) {
-            return;
-          }
-          screen_x = cursor.x;
-          screen_y = cursor.y;
-          positioned = true;
+        if (!positioned && !read_cursor_position()) {
+          return;
         }
         screen_x = std::clamp(screen_x + dx, 0.0, static_cast<double>(width - 1));
         screen_y = std::clamp(screen_y + dy, 0.0, static_cast<double>(height - 1));
@@ -99,7 +112,7 @@ namespace platf::esp32_mouse {
       void set_button(std::string_view port, unsigned mask, bool release) {
         std::lock_guard lock {mutex};
         expire_buttons();
-        if (!positioned) {
+        if (!positioned && (release || !read_cursor_position())) {
           return;
         }
         const unsigned next = release ? buttons & ~mask : buttons | mask;
@@ -137,6 +150,7 @@ namespace platf::esp32_mouse {
         std::lock_guard lock {mutex};
         disconnect();
         retry_after = {};
+        position_warning = false;
       }
 
     private:
@@ -144,7 +158,9 @@ namespace platf::esp32_mouse {
       HANDLE handle = INVALID_HANDLE_VALUE;  ///< Exclusive CDC device handle.
       clock_t::time_point last_write {};  ///< Time of the last successful protocol write.
       clock_t::time_point retry_after {};  ///< Throttles failures while receiving pointer motion.
+      bool reported = false;  ///< True after writing the first mouse report on this handle.
       bool armed = false;  ///< True after sending a successful ARM command.
+      bool position_warning = false;  ///< Avoid flooding logs when streaming a non-primary display.
       bool positioned = false;  ///< True before sending any positioned button event.
       double screen_x = 0;  ///< Last primary screen X, in pixels.
       double screen_y = 0;  ///< Last primary screen Y, in pixels.
@@ -152,6 +168,35 @@ namespace platf::esp32_mouse {
       int horizontal_remainder = 0;  ///< Unsent partial horizontal wheel step.
       int vertical_remainder = 0;  ///< Unsent partial vertical wheel step.
       std::jthread keeper;  ///< Refreshes the firmware lease only while a button is held.
+
+      /**
+       * @brief Seed the position from Windows when the first packet has no absolute coordinates.
+       * @return True when the current cursor can be represented by the bridge.
+       */
+      bool read_cursor_position() {
+        POINT cursor {};
+        if (!GetCursorPos(&cursor)) {
+          if (!position_warning) {
+            log_error("read current cursor position", GetLastError());
+            position_warning = true;
+          }
+          return false;
+        }
+        const int width = GetSystemMetrics(SM_CXSCREEN);
+        const int height = GetSystemMetrics(SM_CYSCREEN);
+        if (!normalize_axis(cursor.x, width) || !normalize_axis(cursor.y, height)) {
+          if (!position_warning) {
+            log_outside_primary(cursor.x, cursor.y, width, height);
+            position_warning = true;
+          }
+          return false;
+        }
+        position_warning = false;
+        screen_x = cursor.x;
+        screen_y = cursor.y;
+        positioned = true;
+        return true;
+      }
 
       /**
        * @brief Write one complete protocol line with the configured OS timeout.
@@ -188,6 +233,7 @@ namespace platf::esp32_mouse {
           handle = INVALID_HANDLE_VALUE;
         }
         armed = false;
+        reported = false;
         positioned = false;
         buttons = 0;
         horizontal_remainder = vertical_remainder = 0;
@@ -202,8 +248,17 @@ namespace platf::esp32_mouse {
         if (clock_t::now() < retry_after) {
           return false;
         }
+        std::optional<std::string> discovered;
+        if (port == "auto") {
+          discovered = discover_port();
+          if (!discovered) {
+            retry_after = clock_t::now() + 1s;
+            return false;
+          }
+          port = *discovered;
+        }
         if (!valid_port(port)) {
-          log_error("invalid esp32_mouse_port (use COM followed by a number)", ERROR_INVALID_NAME);
+          log_error("invalid esp32_mouse_port (use auto or COM followed by a number)", ERROR_INVALID_NAME);
           retry_after = clock_t::time_point::max();
           return false;
         }
@@ -234,11 +289,14 @@ namespace platf::esp32_mouse {
         config.fOutX = FALSE;
         config.fInX = FALSE;
         config.fAbortOnError = FALSE;
+        config.fNull = FALSE;
+        config.fErrorChar = FALSE;
         config.fDtrControl = DTR_CONTROL_ENABLE;
         config.fRtsControl = RTS_CONTROL_DISABLE;
         if (!SetCommState(handle, &config) || !SetCommTimeouts(handle, &timeouts)) {
           return configuration_failed();
         }
+        log_open(port);
         // Match the test application's DTR settling interval.
         std::this_thread::sleep_for(150ms);
         if (!keeper.joinable()) {
@@ -302,12 +360,19 @@ namespace platf::esp32_mouse {
         }
         char line[48];
         std::snprintf(line, sizeof(line), "M %u %u %u %d %d\n", *x, *y, buttons, vertical, horizontal);
-        write(line);
+        if (write(line) && !reported) {
+          log_first_report(*x, *y);
+          reported = true;
+        }
       }
     };
 
     transport_t transport;  ///< Windows host mouse transport.
   }  // namespace
+
+  void prepare(std::string_view port) {
+    transport.prepare(port);
+  }
 
   void move_absolute(std::string_view port, float x, float y) {
     transport.absolute(port, x, y);

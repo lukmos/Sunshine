@@ -24,6 +24,24 @@ namespace platf::esp32_mouse {
   }
 
   /**
+   * @brief Match the bridge VID/PID in a Windows USB device instance path.
+   * @param id USB instance path from Windows Configuration Manager.
+   * @return True for the bridge's USB hardware ID, with or without an interface token.
+   */
+  inline bool bridge_usb_id(std::wstring_view id) {
+    constexpr std::wstring_view prefix = LR"(USB\VID_303A&PID_4005)";
+    if (id.size() <= prefix.size() || (id[prefix.size()] != L'&' && id[prefix.size()] != L'\\')) {
+      return false;
+    }
+    return std::equal(prefix.begin(), prefix.end(), id.begin(), [](wchar_t expected, wchar_t value) {
+      if (value >= L'a' && value <= L'z') {
+        value -= L'a' - L'A';
+      }
+      return expected == value;
+    });
+  }
+
+  /**
    * @brief Convert a primary-screen pixel axis into the firmware's HID range.
    * @param pixel Coordinate relative to the primary-screen origin.
    * @param size Primary-screen extent, in pixels.
