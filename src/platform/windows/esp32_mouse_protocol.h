@@ -30,7 +30,7 @@ namespace platf::esp32_mouse {
    */
   inline bool bridge_usb_id(std::wstring_view id) {
     constexpr std::wstring_view prefix = LR"(USB\VID_303A&PID_4005)";
-    if (id.find_first_of(L"&\\", prefix.size()) != prefix.size()) {
+    if (id.size() != prefix.size() && id.find_first_of(L"&\\", prefix.size()) != prefix.size()) {
       return false;
     }
     return std::equal(prefix.begin(), prefix.end(), id.begin(), [](wchar_t expected, wchar_t value) {

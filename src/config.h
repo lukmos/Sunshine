@@ -227,6 +227,7 @@ namespace config {
       std::string manual_refresh_rate;  ///< Manual refresh rate in case `refresh_rate_option == refresh_rate_option_e::manual`.
       hdr_option_e hdr_option;  ///< HDR-selection mode selected by configuration.
       std::chrono::milliseconds config_revert_delay;  ///< Time to wait until settings are reverted (after stream ends/app exists).
+      bool preserve_display_layout;  ///< Use temporary topology changes and restore saved active paths and modes on Windows.
       bool config_keep_on_session_end;  ///< Retain display settings when a stream or its application ends.
       bool config_revert_on_disconnect;  ///< Specify whether to revert display configuration on client disconnect.
       mode_remapping_t mode_remapping;  ///< Display mode remapping rules grouped by automatic selection mode.

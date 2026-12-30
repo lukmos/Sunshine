@@ -16,14 +16,18 @@
 2. 기존 보조 앱과 진단 스크립트가 포트를 점유 중이면 종료합니다.
 3. Sunshine을 종료하고, 사용하는 `sunshine.conf`를 백업한 뒤 아래 두 항목을
    설정합니다. 기본 설치 경로는 `%ProgramFiles%\Sunshine\config\sunshine.conf`입니다.
-   `auto`는 USB VID/PID와 펌웨어 제품명이 일치하는 CDC 포트를 찾습니다.
-   보드가 여러 대거나 Windows에서 제품명을 확인하지 못하면 `COM5`처럼 포트를 직접
-   지정할 수 있습니다. 위 두 추가 옵션은 설정 파일 전용입니다.
+   `auto`는 네이티브 USB의 `VID_303A&PID_4005` CDC 포트를 두 Windows 목록에서
+   검색하고, 펌웨어 제품명까지 맞는 후보를 우선합니다. 제품명을 못 읽어도 USB ID와
+   일치하는 후보가 정확히 하나면 사용합니다. 여러 대를 구분할 수 없으면 실제 CDC
+   번호를 `COM5`처럼 직접 지정하세요. 업로드용 USB-UART 포트는 사용할 수 없습니다.
+   `output_name`은 Sunshine에서 사용할 가상 모니터로 설정하세요.
 
    ```ini
    mouse = enabled
    esp32_mouse_port = auto
-   dd_config_keep_on_session_end = enabled
+   dd_configuration_option = ensure_only_display
+   dd_preserve_display_layout = enabled
+   dd_config_keep_on_session_end = disabled
    ```
 
 4. 패치한 Sunshine을 시작하고 Moonlight를 새로 연결합니다. Sunshine 로그에
@@ -31,10 +35,18 @@
    `ESP32 mouse: opened COM5`처럼 실제 포트가 표시됩니다. 이 줄은 포트 열기 성공이며,
    로그 수준이 Debug이면 첫 이동 또는 버튼을 COM에 썼을 때 `first report written`도
    표시됩니다. USB HID 출력 여부는 Windows Raw Input으로 별도 확인합니다.
-5. `dd_config_keep_on_session_end = enabled`이면 세션 연결 해제, Moonlight의 종료 요청,
-   스트리밍 앱 종료에 따른 자동 디스플레이 복원을 건너뜁니다. 기본값은
-   `disabled`입니다. Sunshine 프로세스 종료 또는 재시작 시의 복구 동작은 유지합니다.
-   디스플레이를 스트리밍 중에도 바꾸지 않으려면 `dd_configuration_option = disabled`를 사용하세요.
+5. 접속 전 Windows에서 **실제 모니터 두 대만 활성화**되도록 구성하고, 필요한 해상도와
+   배치를 먼저 설정합니다. `ensure_only_display`는 접속 시 지정한 가상 모니터만
+   활성화합니다. `dd_preserve_display_layout`은 모니터의 픽셀 크기와 위치가 들어 있는
+   Windows 활성 경로를 전환 전에 기록하고, 마지막 연결이 종료되면 기존 구성을 복원합니다.
+   Moonlight에서 요청한 해상도·주사율·HDR 변경은 이 옵션에서 적용되지 않습니다.
+   기존 v2의 `dd_config_keep_on_session_end = enabled` 설정은 제거하거나
+   `disabled`로 바꾸세요. 유지 옵션이 남아 있어도 이 구성에서는 정상 종료 시 복원이
+   우선합니다. 전환은 Windows에 임시로 적용하며 디스플레이 데이터베이스에 저장하지
+   않습니다. 예상치 못한 프로세스 종료나 재부팅을 넘어 정확한 복원을 보장하지 않습니다.
+   이전 빌드 사용 중 이미 잃어버린 배치와 해상도는 Windows 설정에서 한 번 다시 지정해야 합니다.
+   처음 활성화되는 구성을 Sunshine이 아직 관측하지 않았다면 Windows가 선택한
+   초기 모드를 사용하므로, 가상 모니터의 모드도 첫 세션에서 확인하세요.
 
 `esp32_mouse_port`를 비워 두거나 제거하면 기존 Sunshine 입력 경로를 사용합니다.
 옵션이 설정된 상태에서 COM 포트 열기 또는 전송에 실패하면 Sunshine은 오류를
@@ -71,13 +83,13 @@ ESP32로 이관하는 기능을 제공하지 않습니다.
    git fetch --tags origin
    git switch -c esp32-mouse-next <업데이트할-태그-또는-커밋>
    git submodule update --init --recursive
-   git apply --check /path/to/sunshine-esp32-mouse.patch
-   git apply --index /path/to/sunshine-esp32-mouse.patch
+   git apply --check /path/to/sunshine-esp32-mouse-v3.patch
+   git apply --index /path/to/sunshine-esp32-mouse-v3.patch
    git diff --cached --check
    ```
 
 3. 적용 확인이 실패하면 강제로 덮어쓰지 마세요. 변경점을 검토한 뒤, 깨끗한
-   분기에서 `git apply --3way --index /path/to/sunshine-esp32-mouse.patch`로
+   분기에서 `git apply --3way --index /path/to/sunshine-esp32-mouse-v3.patch`로
    적용을 시도하고 충돌을 직접 해결합니다. 특히 아래 지점을 새 버전의
    구조에 맞춰 확인합니다.
 
@@ -86,7 +98,7 @@ ESP32로 이관하는 기능을 제공하지 않습니다.
    | `src/config.h`, `src/config.cpp` | 옵션 기본값은 비어 있고 Windows에서 설정 파일을 읽습니다. |
    | `src/platform/virtualhid_input.cpp` | 절대·상대 이동, 버튼, 휠은 ESP32 출력 이후 기존 백엔드로 진행하지 않습니다. |
    | `src/platform/windows/input.cpp` | 전용 모드에서 Native Pen/Touch를 광고하지 않고 종료 시 포트를 닫습니다. |
-   | `src/stream.cpp`, `src/process.cpp`, `src/nvhttp.cpp` | 정상 종료 시 디스플레이 유지 설정을 따릅니다. |
+   | `src/display_device.cpp`, `src/stream.cpp` | 임시 화면 전환 전에 활성 경로를 보존하고, 마지막 연결이 종료되면 원래 화면으로 복원합니다. |
    | `src/input.cpp` | 연결 종료 시 기존 버튼 해제 후 ESP32 세션을 정리합니다. 다른 연결이 소유한 버튼을 임의로 해제하지 않습니다. |
    | `cmake/compile_definitions/windows.cmake` | Windows 타깃에 ESP32 CDC 구현이 포함됩니다. |
 
@@ -114,8 +126,10 @@ ESP32로 이관하는 기능을 제공하지 않습니다.
   원래 장치나 주입 입력으로 함께 기록되면 실패입니다.
 - 드래그 도중 Moonlight 연결을 끊었을 때 버튼이 풀리는지 확인합니다. COM
   연결이 없을 때는 마우스 이벤트가 기본 경로를 통해 들어오지 않아야 합니다.
-- `dd_config_keep_on_session_end = enabled`로 스트림을 시작하고 종료합니다.
-  종료 전후의 모니터 구성과 해상도가 같은지 확인합니다.
+- 실제 모니터 두 대만 활성화하고 각각의 해상도, 좌표, 주 모니터를 기록합니다.
+  Moonlight 연결 중에는 가상 모니터만, 연결을 끊으면 실제 모니터 두 대만 활성화되어야
+  합니다. 종료 후 서로의 해상도와 위치를 처음 기록한 값과 비교합니다. 두 번째 연결에서도
+  가상 모니터 해상도가 같아야 합니다.
 - Windows 재부팅 후 COM 번호가 바뀌었으면 `esp32_mouse_port = auto` 상태에서
   `ESP32 mouse: opened COM…`이 새 번호를 표시하는지 확인합니다.
 - `esp32_mouse_port`를 제거한 뒤 재시작해 기존 마우스 경로가 복구되는지도

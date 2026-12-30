@@ -56,6 +56,7 @@ TEST(Esp32MouseProtocol, MatchesBridgeUsbIdentity) {
 
   EXPECT_TRUE(bridge_usb_id(LR"(USB\VID_303A&PID_4005&MI_00\5&Example)"));
   EXPECT_TRUE(bridge_usb_id(LR"(usb\vid_303a&pid_4005\example)"));
+  EXPECT_TRUE(bridge_usb_id(LR"(USB\VID_303A&PID_4005)"));
   EXPECT_FALSE(bridge_usb_id(LR"(USB\VID_303A&PID_1001&MI_00\example)"));
   EXPECT_FALSE(bridge_usb_id(LR"(USB\VID_1A86&PID_55D3\example)"));
   EXPECT_FALSE(bridge_usb_id(LR"(USB\VID_303A&PID_40050\example)"));

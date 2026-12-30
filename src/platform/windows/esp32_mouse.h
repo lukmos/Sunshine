@@ -21,6 +21,12 @@ namespace platf::esp32_mouse {
   void log_open(std::string_view port);
 
   /**
+   * @brief Explain a unique match based on VID/PID when Windows omitted the product label.
+   * @param port Selected Windows COM port.
+   */
+  void log_auto_usb_match(std::string_view port);
+
+  /**
    * @brief Log the first mouse report accepted by Windows for this connection.
    * @param x Normalized HID X.
    * @param y Normalized HID Y.

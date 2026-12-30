@@ -82,6 +82,31 @@ TEST_P(ParseDeviceId, IntegrationTest) {
   EXPECT_EQ(std::get<display_device::SingleDisplayConfiguration>(result).m_device_id, expected_value);
 }
 
+#ifdef _WIN32
+/**
+ * @brief Keep topology selection while suppressing client-requested screen modes.
+ */
+TEST(DisplayDeviceLayout, PreserveLayoutOnlyChangesTopology) {
+  config::video_t video_config {};
+  video_config.dd.configuration_option = config_option_e::ensure_only_display;
+  video_config.dd.preserve_display_layout = true;
+  video_config.dd.resolution_option = resolution_option_e::manual;
+  video_config.dd.manual_resolution = "2560x1440";
+  video_config.dd.refresh_rate_option = refresh_rate_option_e::manual;
+  video_config.dd.manual_refresh_rate = "120";
+  video_config.output_name = "virtual-display";
+
+  const auto result = display_device::parse_configuration(video_config, {});
+  const auto *parsed = std::get_if<display_device::SingleDisplayConfiguration>(&result);
+  ASSERT_NE(parsed, nullptr);
+  EXPECT_EQ(parsed->m_device_id, "virtual-display");
+  EXPECT_EQ(parsed->m_device_prep, device_prep_t::EnsureOnlyDisplay);
+  EXPECT_FALSE(parsed->m_resolution);
+  EXPECT_FALSE(parsed->m_refresh_rate);
+  EXPECT_FALSE(parsed->m_hdr_state);
+}
+#endif
+
 using ParseConfigOption = DisplayDeviceConfigTest<std::pair<config_option_e, std::optional<device_prep_t>>>;
 INSTANTIATE_TEST_SUITE_P(
   DisplayDeviceConfigTest,

@@ -1180,6 +1180,11 @@ namespace platf {
     BOOST_LOG(info) << "ESP32 mouse: opened "sv << port;
   }
 
+  void esp32_mouse::log_auto_usb_match(std::string_view port) {
+    BOOST_LOG(info) << "ESP32 mouse: using unique native USB CDC match on "sv << port
+                    << " (USB product name unavailable or unrecognized)"sv;
+  }
+
   void esp32_mouse::log_first_report(unsigned x, unsigned y) {
     BOOST_LOG(debug) << "ESP32 mouse: first report written at HID coordinates ("sv << x << ", "sv << y << ')';
   }

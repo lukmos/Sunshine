@@ -33,6 +33,7 @@
 #ifdef _WIN32
   #include <display_device/windows/settings_manager.h>
   #include <display_device/windows/win_api_layer.h>
+  #include <display_device/windows/win_api_utils.h>
   #include <display_device/windows/win_display_device.h>
 #endif
 
@@ -733,6 +734,123 @@ namespace display_device {
     }
 #endif
 
+#ifdef _WIN32
+    /**
+     * @brief Preserve exact active display paths, per-display modes and desktop positions across topology changes.
+     *
+     * WinDisplayDevice's temporary topology path asks Windows to choose modes when no full
+     * layout is supplied. Once a topology has been seen, reuse its actual modes instead.
+     */
+    class layout_preserving_display_t: public WinDisplayDevice {
+    public:
+      /**
+       * @brief Create a temporary display device using the shared Windows API.
+       * @param api Interface used for display queries and writes.
+       */
+      explicit layout_preserving_display_t(std::shared_ptr<WinApiLayerInterface> api):
+          WinDisplayDevice {api, false},
+          api {std::move(api)} {}
+
+      /**
+       * @brief Take a snapshot before switching and restore an exact saved layout when available.
+       * @param next Requested set of active displays and clone groups.
+       * @return True when the switch succeeded.
+       */
+      bool setTopology(const ActiveTopology &next) override {
+        const auto current = getCurrentTopology();
+        if (!isTopologyValid(current) || !isTopologyValid(next)) {
+          return false;
+        }
+        if (isTopologyTheSame(current, next)) {
+          return true;
+        }
+
+        auto current_layout = api->queryDisplayConfig(QueryType::Active);
+        if (!current_layout || current_layout->m_paths.empty() || current_layout->m_modes.empty() || !isTopologyTheSame(current, getCurrentTopology())) {
+          BOOST_LOG(warning) << "Display layout changed or could not be captured before switching; leaving it unchanged";
+          return false;
+        }
+        if (auto entry = find_layout(current); entry != layouts.end()) {
+          entry->data = *current_layout;
+        } else {
+          layouts.push_back({current, *current_layout});
+        }
+
+        const auto target = find_layout(next);
+        if (target == layouts.end()) {
+          // A topology not yet active in this process has no exact snapshot.
+          return WinDisplayDevice::setTopology(next);
+        }
+
+        constexpr UINT32 flags = SDC_APPLY | SDC_USE_SUPPLIED_DISPLAY_CONFIG | SDC_VIRTUAL_MODE_AWARE;
+        const LONG result = api->setDisplayConfig(target->data.m_paths, target->data.m_modes, flags);
+        if (result == ERROR_SUCCESS && isTopologyTheSame(next, getCurrentTopology()) && matches_active_layout(target->data)) {
+          BOOST_LOG(info) << "Restored the saved Windows display layout";
+          return true;
+        }
+        BOOST_LOG(warning) << "Windows did not apply the saved display layout exactly (error " << result << ')';
+        if (result == ERROR_SUCCESS) {
+          const LONG rollback = api->setDisplayConfig(current_layout->m_paths, current_layout->m_modes, flags);
+          if (rollback != ERROR_SUCCESS) {
+            BOOST_LOG(warning) << "Could not restore the layout present before the failed switch (error " << rollback << ')';
+          }
+        }
+        return false;
+      }
+
+    private:
+      struct snapshot_t {
+        ActiveTopology topology;  ///< Active devices and clone groups.
+        PathAndModeData data;  ///< Exact Windows paths and modes, including source offsets.
+      };
+
+      std::shared_ptr<WinApiLayerInterface> api;  ///< Windows implementation shared with the base device.
+      std::vector<snapshot_t> layouts;  ///< Layouts observed during this process lifetime.
+
+      /**
+       * @brief Check the desktop size and position of every active target after restoring it.
+       * @param expected Previously recorded display layout.
+       * @return True if every target has its recorded source geometry.
+       */
+      bool matches_active_layout(const PathAndModeData &expected) const {
+        const auto actual = api->queryDisplayConfig(QueryType::Active);
+        if (!actual || actual->m_paths.size() != expected.m_paths.size()) {
+          return false;
+        }
+
+        return std::all_of(expected.m_paths.begin(), expected.m_paths.end(), [&](const auto &saved_path) {
+          const auto &id = saved_path.targetInfo;
+          const auto found = std::find_if(actual->m_paths.begin(), actual->m_paths.end(), [&](const auto &path) {
+            const auto &target = path.targetInfo;
+            return target.id == id.id && target.adapterId.LowPart == id.adapterId.LowPart &&
+                   target.adapterId.HighPart == id.adapterId.HighPart;
+          });
+          if (found == actual->m_paths.end()) {
+            return false;
+          }
+          using win_utils::getSourceIndex;
+          using win_utils::getSourceMode;
+          const auto *saved_mode = getSourceMode(getSourceIndex(saved_path, expected.m_modes), expected.m_modes);
+          const auto *actual_mode = getSourceMode(getSourceIndex(*found, actual->m_modes), actual->m_modes);
+          return saved_mode && actual_mode && saved_mode->width == actual_mode->width &&
+                 saved_mode->height == actual_mode->height && saved_mode->position.x == actual_mode->position.x &&
+                 saved_mode->position.y == actual_mode->position.y;
+        });
+      }
+
+      /**
+       * @brief Look up the layout for a set of active displays.
+       * @param topology The devices and clone groups to match.
+       * @return Iterator into the saved layouts, or end when no match exists.
+       */
+      std::vector<snapshot_t>::iterator find_layout(const ActiveTopology &topology) {
+        return std::find_if(layouts.begin(), layouts.end(), [&](const auto &entry) {
+          return isTopologyTheSame(entry.topology, topology);
+        });
+      }
+    };
+#endif
+
     /**
      * @brief Construct a settings manager interface to manage display device settings.
      * @param persistence_filepath File location for saving persistent state.
@@ -742,8 +860,15 @@ namespace display_device {
     std::unique_ptr<SettingsManagerInterface> make_settings_manager([[maybe_unused]] const std::filesystem::path &persistence_filepath, [[maybe_unused]] const config::video_t &video_config) {
       DD_DATA.persistence_watch.reset();
 #ifdef _WIN32
+      auto api = std::make_shared<WinApiLayer>();
+      std::shared_ptr<WinDisplayDevice> device;
+      if (video_config.dd.preserve_display_layout) {
+        device = std::make_shared<layout_preserving_display_t>(api);
+      } else {
+        device = std::make_shared<WinDisplayDevice>(api, false);
+      }
       return std::make_unique<SettingsManager>(
-        std::make_shared<WinDisplayDevice>(std::make_shared<WinApiLayer>(), false),
+        std::move(device),
         std::make_shared<sunshine_audio_context_t>(),
         std::make_unique<PersistentState>(make_persistence_watch(persistence_filepath)),
         WinWorkarounds {
@@ -1006,7 +1131,11 @@ namespace display_device {
   }
 
   void revert_configuration_on_session_end() {
-    if (config::video.dd.config_keep_on_session_end) {
+    bool keep_display = config::video.dd.config_keep_on_session_end;
+#ifdef _WIN32
+    keep_display = keep_display && !config::video.dd.preserve_display_layout;
+#endif
+    if (keep_display) {
       BOOST_LOG(debug) << "Keeping the display configuration after session end";
       return;
     }
@@ -1090,6 +1219,13 @@ namespace display_device {
     SingleDisplayConfiguration config;
     config.m_device_id = video_config.output_name;
     config.m_device_prep = *device_prep;
+
+#ifdef _WIN32
+    if (video_config.dd.preserve_display_layout) {
+      // Only the active display set changes. Do not let stream properties rewrite monitor modes.
+      return config;
+    }
+#endif
 
     const auto hdr_state {parse_hdr_option(video_config, session)};
 #ifdef __APPLE__
