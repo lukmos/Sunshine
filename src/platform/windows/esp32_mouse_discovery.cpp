@@ -14,9 +14,11 @@
 #include <setupapi.h>
 
 // Instantiate the device class and property GUIDs in this translation unit.
+#include <initguid.h>
+
+// Device GUID declarations must follow initguid.h.
 #include <devguid.h>
 #include <devpkey.h>
-#include <initguid.h>
 
 // local includes
 #include "esp32_mouse.h"
